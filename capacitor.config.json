@@ -1,0 +1,10 @@
+
+{
+  "appId": "com.fady.ironmanrealistic3d",
+  "appName": "Iron Man Realistic 3D",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https"
+  }
+}

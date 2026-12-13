@@ -1,0 +1,16 @@
+{
+  "name": "iron-man-realistic-3d",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build:web": "mkdir -p www && cp iron_man_realistic_3d_v5.html www/index.html",
+    "build:android": "npm run build:web && cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "6.2.1",
+    "@capacitor/core": "6.2.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "6.2.1"
+  }
+}

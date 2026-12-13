@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#071321"><title>IRON MAN REALISTIC 3D V5 — Android Prototype</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#071321;color:white;font-family:system-ui,Arial;touch-action:none}
+canvas{display:block;width:100%;height:100%}
+#hud{position:fixed;inset:0;pointer-events:none}
+.panel{position:absolute;background:#071321cc;border:1px solid #ffffff35;border-radius:13px;padding:9px 12px;backdrop-filter:blur(7px);font-size:12px}
+#brand{top:12px;left:12px;font-weight:900;letter-spacing:1px}#stats{top:12px;right:12px;line-height:1.8;min-width:120px}
+#mission{top:100px;right:12px;line-height:1.6;max-width:180px}#hint{bottom:8px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:10px}
+#controls{position:fixed;bottom:18px;left:0;right:0;display:flex;justify-content:space-between;align-items:end;padding:0 14px;pointer-events:none}
+.pad{display:grid;grid-template-columns:46px 46px 46px;grid-template-rows:46px 46px 46px;gap:4px;pointer-events:auto}
+button{color:white;background:#071321c9;border:1px solid #ffffff80;border-radius:12px;font-weight:800;touch-action:none;user-select:none}
+.pad button{font-size:20px}.pad .empty{visibility:hidden}
+.actions{display:flex;gap:7px;pointer-events:auto;align-items:end}.actions button{width:58px;height:55px;font-size:11px}
+button:active,button.active{background:#bc382d}
+#boost{background:#a72d2d}
+@media(min-width:750px){#controls{padding:0 40px}.pad button{cursor:pointer}}
+</style></head><body>
+<div id="hud">
+ <div id="brand" class="panel">IRON MAN <span style="color:#ffbd4a">REALISTIC 3D V5</span> • OPEN WORLD</div>
+ <button id="garageOpen" class="panel" style="pointer-events:auto;top:55px;left:12px;color:white">البدلات والترقيات ⚙</button>
+ <div id="garage" class="panel" style="display:none;pointer-events:auto;top:100px;left:12px;width:min(310px,calc(100vw - 24px));max-height:65vh;overflow:auto;line-height:1.7">
+  <div style="display:flex;justify-content:space-between;align-items:center"><b>مرآب Stark Industries</b><button id="garageClose" style="padding:4px 9px">✕</button></div>
+  <div>الرصيد: <b id="credits">300</b> نقطة</div><hr style="border-color:#ffffff33">
+  <div id="suitList"></div><hr style="border-color:#ffffff33">
+  <b>تطوير البدلة</b><div id="upgradeList"></div>
+  <small>يتم حفظ التقدم على نفس المتصفح والجهاز.</small>
+ </div>
+ <div id="stats" class="panel">الارتفاع: <b id="alt">80</b> م<br>الطاقة: <b id="energy">100</b>%<br>الخلايا: <b id="cells">0 / 5</b><br>النقاط: <b id="wallet">300</b></div>
+ <div id="mission" class="panel">المهمة الأولى<br><b>اجمع خلايا الطاقة وواجه الدرونز</b><br><small>ليزر: ضغطة • صاروخ: ضغطة. اقترب من الأعداء أو صوب للأمام.</small></div>
+ <div id="hint" class="panel">درع مفصل بتفاصيل إضافية • ▲ للصعود • BOOST للاندفاع</div>
+</div>
+<div id="controls">
+ <div class="pad">
+  <button class="empty"></button><button data-k="up">▲</button><button class="empty"></button>
+  <button data-k="left">◀</button><button data-k="down">▼</button><button data-k="right">▶</button>
+  <button class="empty"></button><button data-k="lower">⬇</button><button class="empty"></button>
+ </div>
+ <div class="actions"><button data-k="laser" id="laser">ليزر</button><button data-k="missile" id="missile">صاروخ</button><button data-k="boost" id="boost">BOOST</button><button data-k="turn">↻<br>دوران</button></div>
+</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x9eb8c8);scene.fog=new THREE.FogExp2(0x9eb8c8,0.00072);
+const camera=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,.1,1800);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;document.body.prepend(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xc9d9e8,0x343b46,1.25));
+const sun=new THREE.DirectionalLight(0xffe4c2,3.0);sun.position.set(-160,280,120);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-260;sun.shadow.camera.right=260;sun.shadow.camera.top=260;sun.shadow.camera.bottom=-260;sun.shadow.bias=-0.00025;scene.add(sun);
+const mat=(color,metalness=0,roughness=.45,emissive=0)=>new THREE.MeshStandardMaterial({color,metalness,roughness,emissive,emissiveIntensity:1});
+const red=mat(0x791c25,.88,.2),gold=mat(0xb88a38,.9,.19),dark=mat(0x171d25,.72,.29),glow=mat(0x8cecff,.35,.12,0x38bfff),white=mat(0xfff4d1,.25,.16,0xffc94d);
+function box(parent,m,x,y,z,sx,sy,sz,rx=0,ry=0,rz=0){const o=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),m);o.position.set(x,y,z);o.rotation.set(rx,ry,rz);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o}
+function sphere(parent,m,x,y,z,sx,sy=sx,sz=sx){const o=new THREE.Mesh(new THREE.SphereGeometry(1,18,14),m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.castShadow=true;parent.add(o);return o}
+function limb(parent,m,a,b,r1,r2){const A=new THREE.Vector3(...a),B=new THREE.Vector3(...b),d=B.clone().sub(A);const o=new THREE.Mesh(new THREE.CylinderGeometry(r2,r1,d.length(),12),m);o.position.copy(A.add(B).multiplyScalar(.5));o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());o.castShadow=true;parent.add(o);return o}
+const hero=new THREE.Group();scene.add(hero);
+const torso=new THREE.Group();hero.add(torso);
+// torso + chest plating
+sphere(torso,red,0,1.25,0,.58,.72,.34);
+box(torso,gold,0,1.43,.285,.72,.38,.13);
+box(torso,red,0,1.08,.29,.58,.38,.12);
+sphere(torso,glow,0,1.36,.405,.16,.16,.055);
+for(let side of [-1,1]){
+ sphere(torso,gold,side*.58,1.65,0,.27,.25,.29);
+ limb(torso,red,[side*.52,1.55,0],[side*.67,1.03,.02],.18,.14);
+ sphere(torso,gold,side*.68,.98,.02,.16,.18,.17);
+ limb(torso,gold,[side*.68,.95,.02],[side*.72,.57,.07],.13,.105);
+ sphere(torso,red,side*.72,.48,.08,.14,.15,.15);
+ // palms
+ sphere(torso,gold,side*.73,.35,.1,.16,.13,.16);
+ sphere(torso,glow,side*.73,.35,.245,.075,.075,.025);
+ // legs
+ limb(torso,red,[side*.25,.78,0],[side*.29,.32,.02],.22,.16);
+ sphere(torso,gold,side*.29,.3,.02,.17,.15,.18);
+ limb(torso,gold,[side*.29,.27,.02],[side*.31,-.22,.1],.15,.115);
+ box(torso,red,side*.31,-.34,.18,.27,.2,.43);
+ sphere(torso,glow,side*.31,-.43,.28,.075,.04,.025);
+}
+// helmet
+sphere(torso,gold,0,2.12,0,.37,.42,.34);
+sphere(torso,red,0,2.15,.06,.34,.37,.32);
+box(torso,gold,0,1.99,.32,.46,.15,.08);
+for(let side of [-1,1]){const eye=box(torso,glow,side*.145,2.17,.345,.16,.045,.035,0,0,side*-.1);}
+// helmet crown stripe + shoulder accents
+box(torso,gold,0,2.43,.08,.16,.08,.38);
+for(let side of [-1,1]){box(torso,gold,side*.51,1.73,.15,.19,.13,.3,0,0,side*.18)}
+
+// Articulated armor details: layered chest, shoulder caps, elbows, knees and gauntlets.
+for (const side of [-1,1]) {
+  // Shoulder armor caps and circular mechanical pivots
+  sphere(torso, gold, side*.59, 1.69, .015, .285, .19, .31);
+  sphere(torso, dark, side*.68, 1.02, .035, .155, .16, .16);
+  sphere(torso, dark, side*.29, .29, .035, .17, .16, .17);
+  // Forearm shells and segmented thigh / shin plates
+  box(torso, red, side*.705, .70, .115, .245, .34, .255, side*-.10, 0, side*-.08);
+  box(torso, gold, side*.295, .57, .105, .32, .30, .30, side*-.08, 0, side*-.04);
+  box(torso, red, side*.305, .02, .13, .255, .30, .27);
+  // Fine gold armor seams
+  box(torso, gold, side*.72, .80, .252, .20, .035, .018);
+  box(torso, gold, side*.30, .42, .245, .24, .035, .018);
+  // Small circular actuator details on the outer arms
+  sphere(torso, glow, side*.865, .99, .035, .035, .065, .065);
+}
+// Layered abdominal plates and a reinforced central chest reactor housing
+for (let i=0;i<3;i++) {
+  box(torso, dark, 0, .91-i*.16, .305, .39-i*.025, .055, .035);
+  box(torso, gold, 0, .885-i*.16, .327, .30-i*.02, .018, .018);
+}
+sphere(torso, dark, 0, 1.36, .39, .205, .205, .075);
+sphere(torso, glow, 0, 1.36, .455, .135, .135, .035);
+// Helmet cheek panels and jaw segmentation
+for (const side of [-1,1]) {
+  box(torso, red, side*.255, 2.02, .255, .12, .20, .12, 0, 0, side*-.22);
+  box(torso, gold, side*.12, 1.91, .315, .13, .055, .045);
+}
+// palm and boot thruster glows
+const flames=[];
+for(let side of [-1,1]){flames.push(sphere(hero,white,side*.73,.27,.1,.09,.16,.09));flames.push(sphere(hero,white,side*.31,-.52,.1,.09,.16,.09))}
+function makeBuilding(x,z,w,d,h,color){
+ const g=new THREE.Group();g.position.set(x,0,z);scene.add(g);
+ const concrete=mat(color,.28,.62),glass=mat(0x243d50,.72,.16),frame=mat(0x8996a0,.78,.3),roofMat=mat(0x39434b,.62,.5);
+ const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),concrete);b.position.y=h/2;b.castShadow=true;b.receiveShadow=true;g.add(b);
+ const roof=new THREE.Mesh(new THREE.BoxGeometry(w*1.04,2,d*1.04),roofMat);roof.position.y=h+1;roof.castShadow=true;g.add(roof);
+ // Recessed-looking window bands on front and side elevations.
+ const floors=Math.floor(h/10),cols=Math.max(2,Math.floor(w/9));
+ for(let row=0;row<floors;row++){
+  const yy=7+row*10;
+  for(let col=0;col<cols;col++){
+   const xx=-w/2+5+col*(w-10)/cols;
+   const win=new THREE.Mesh(new THREE.BoxGeometry(3.4,5.5,.22),glass);win.position.set(xx,yy,d/2+.14);g.add(win);
+   const mullion=new THREE.Mesh(new THREE.BoxGeometry(.28,5.8,.3),frame);mullion.position.set(xx+1.8,yy,d/2+.18);g.add(mullion);
+  }
+  for(let col=0;col<Math.max(2,Math.floor(d/10));col++){
+   const zz=-d/2+5+col*(d-10)/Math.max(2,Math.floor(d/10));
+   const win2=new THREE.Mesh(new THREE.BoxGeometry(.22,5.5,3.4),glass);win2.position.set(w/2+.14,yy,zz);g.add(win2);
+  }
+ }
+ // Rooftop mechanical units add scale and silhouette.
+ const unit=new THREE.Mesh(new THREE.BoxGeometry(w*.28,5,d*.22),roofMat);unit.position.set(-w*.22,h+4,-d*.18);unit.castShadow=true;g.add(unit);
+ const antenna=new THREE.Mesh(new THREE.CylinderGeometry(.25,.4,9,8),frame);antenna.position.set(w*.22,h+5,d*.2);g.add(antenna);
+ return g;
+}
+
+// Atmospheric skyline details: rooftop lights, elevated antenna beacons and street lamps.
+const beaconMat = new THREE.MeshStandardMaterial({color:0xff6b4a, emissive:0xff3218, emissiveIntensity:2.2});
+const lampMat = new THREE.MeshStandardMaterial({color:0xffdca0, emissive:0xffb84a, emissiveIntensity:1.35});
+for (let i=0;i<46;i++) {
+  const x=(Math.random()-.5)*1150, z=(Math.random()-.5)*1350;
+  const h=24+Math.random()*110;
+  const beacon=new THREE.Mesh(new THREE.SphereGeometry(1.05,8,6),beaconMat);
+  beacon.position.set(x,h,z); scene.add(beacon);
+}
+for (let x=-5;x<=5;x++) for (let z=-5;z<=5;z++) {
+  const px=x*105+52, pz=z*110+45;
+  const pole=new THREE.Mesh(new THREE.CylinderGeometry(.32,.48,10,8),dark);
+  pole.position.set(px,4,pz); scene.add(pole);
+  const lamp=new THREE.Mesh(new THREE.SphereGeometry(1.5,8,6),lampMat);
+  lamp.position.set(px,9.5,pz); scene.add(lamp);
+}
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(2600,2600),mat(0x626a6d,.08,.94));ground.rotation.x=-Math.PI/2;ground.position.y=-2;ground.receiveShadow=true;scene.add(ground);
+const roadmat=mat(0x252b31,.05,.96);
+for(let i=-5;i<=5;i++){
+ const road=new THREE.Mesh(new THREE.BoxGeometry(22,.2,2400),roadmat);road.position.set(i*105,-1,0);scene.add(road);
+ const cross=new THREE.Mesh(new THREE.BoxGeometry(2400,.2,22),roadmat);cross.position.set(0,-.9,i*110);scene.add(cross);
+}
+const colors=[0x626b72,0x77716b,0x53646b,0x686a78,0x96928a];
+for(let x=-5;x<=5;x++)for(let z=-6;z<=6;z++){if(Math.abs(x)<1&&Math.abs(z)<1)continue;makeBuilding(x*105+((x+z)%2)*17,z*110+((x-z)%2)*15,48+Math.random()*22,48+Math.random()*20,38+Math.random()*125,colors[Math.floor(Math.random()*colors.length)])}
+const rings=[];
+for(let i=0;i<18;i++){const ring=new THREE.Mesh(new THREE.TorusGeometry(4,1,10,24),mat(0xffd54a,.4,.25,0x9b6900));ring.position.set((Math.random()-.5)*850,45+Math.random()*100,(Math.random()-.5)*1000);scene.add(ring);rings.push({mesh:ring,taken:false})}
+// Patrol drones: simple stylized robotic enemies
+const enemies=[];
+const enemyRed=mat(0x343b43,.82,.24),enemyGold=mat(0x777f88,.86,.2),enemyEye=mat(0xff624e,.2,.12,0xff1e12);
+for(let i=0;i<9;i++){
+ const g=new THREE.Group();
+ const core=new THREE.Mesh(new THREE.BoxGeometry(8,5,7),enemyRed);core.castShadow=true;g.add(core);
+ const dome=new THREE.Mesh(new THREE.SphereGeometry(3.1,12,10),enemyGold);dome.position.y=3;g.add(dome);
+ const eye=new THREE.Mesh(new THREE.SphereGeometry(1.25,10,8),enemyEye);eye.position.set(0,1,4);g.add(eye);
+ for(const side of [-1,1]){
+  const wing=new THREE.Mesh(new THREE.BoxGeometry(5,1.2,2),enemyGold);wing.position.set(side*6,0,0);g.add(wing);
+  const rotor=new THREE.Mesh(new THREE.TorusGeometry(2.3,.45,6,12),dark);rotor.position.set(side*8,1,0);rotor.rotation.x=Math.PI/2;g.add(rotor);
+ }
+ g.position.set((Math.random()-.5)*600,35+Math.random()*85,(Math.random()-.5)*800);scene.add(g);
+ enemies.push({mesh:g,hp:3,phase:Math.random()*6.28,alive:true,paid:false});
+}
+const projectiles=[];
+const beams=[];
+const SAVE_KEY='ironman_openworld_save_v1';
+const defaults={credits:300,selected:'mark3',unlocked:['mark3'],speed:0,laser:0,capacity:0};
+let save={...defaults};
+try{const old=JSON.parse(localStorage.getItem(SAVE_KEY)||'null');if(old)save={...defaults,...old}}catch(e){}
+function persist(){try{localStorage.setItem(SAVE_KEY,JSON.stringify(save))}catch(e){}}
+const suitData=[
+ {id:'mark1',name:'MARK I',cost:0,colors:[0x777a80,0xb18b51],desc:'درع البداية المعدني'},
+ {id:'mark3',name:'MARK III',cost:0,colors:[0xa9232c,0xe5ae38],desc:'الأحمر والذهبي الكلاسيكي'},
+ {id:'mark85',name:'MARK 85',cost:900,colors:[0x8f1828,0xd6b06b],desc:'تصميم متطور ولمعان أعلى'}
+];
+function applySuit(){
+ const suit=suitData.find(x=>x.id===save.selected)||suitData[1];
+ red.color.setHex(suit.colors[0]);gold.color.setHex(suit.colors[1]);
+}
+applySuit();
+const state={x:0,y:65,z:0,yaw:0,energy:100,cells:0};const keys={};
+let laserCooldown=0,missileCooldown=0;
+const garage=document.getElementById('garage');
+document.getElementById('garageOpen').onclick=()=>{garage.style.display='block';renderGarage()};
+document.getElementById('garageClose').onclick=()=>garage.style.display='none';
+function renderGarage(){
+ document.getElementById('credits').textContent=save.credits;
+ const suitRoot=document.getElementById('suitList');suitRoot.innerHTML='';
+ for(const suit of suitData){
+  const unlocked=save.unlocked.includes(suit.id);
+  const row=document.createElement('div');row.style.cssText='padding:7px 0;border-bottom:1px solid #ffffff22';
+  const name=document.createElement('b');name.textContent=suit.name+' — '+suit.desc;row.appendChild(name);
+  const btn=document.createElement('button');btn.style.cssText='display:block;margin-top:5px;padding:6px 10px;color:white';
+  if(save.selected===suit.id){btn.textContent='مستخدمة حالياً';btn.disabled=true}
+  else if(unlocked){btn.textContent='اختيار البدلة';btn.onclick=()=>{save.selected=suit.id;applySuit();persist();renderGarage()}}
+  else{btn.textContent='فتح مقابل '+suit.cost+' نقطة';btn.disabled=save.credits<suit.cost;btn.onclick=()=>{if(save.credits>=suit.cost){save.credits-=suit.cost;save.unlocked.push(suit.id);save.selected=suit.id;applySuit();persist();renderGarage()}}}
+  row.appendChild(btn);suitRoot.appendChild(row);
+ }
+ const upgrades=[
+  {id:'speed',name:'سرعة الطيران',base:250,desc:'زيادة سرعة الحركة',max:5},
+  {id:'laser',name:'قوة الليزر',base:200,desc:'زيادة ضرر الأشعة',max:5},
+  {id:'capacity',name:'سعة الطاقة',base:220,desc:'زيادة الحد الأقصى للطاقة',max:5}
+ ];
+ const root=document.getElementById('upgradeList');root.innerHTML='';
+ for(const u of upgrades){
+  const level=save[u.id]||0,cost=u.base*(level+1),row=document.createElement('div');row.style.cssText='padding:6px 0';
+  const label=document.createElement('div');label.textContent=u.name+' — المستوى '+level+'/'+u.max;row.appendChild(label);
+  const btn=document.createElement('button');btn.style.cssText='padding:6px 10px;color:white';
+  btn.textContent=level>=u.max?'أقصى مستوى':'تطوير • '+cost+' نقطة';btn.disabled=level>=u.max||save.credits<cost;
+  btn.onclick=()=>{if(save.credits>=cost&&level<u.max){save.credits-=cost;save[u.id]=level+1;persist();renderGarage()}};
+  row.appendChild(btn);root.appendChild(row);
+ }
+}
+renderGarage();
+function shootLaser(){
+ if(laserCooldown>0||state.energy<3)return;
+ laserCooldown=.22;state.energy-=3;
+ const dir=new THREE.Vector3(Math.sin(state.yaw),0,Math.cos(state.yaw));
+ const start=new THREE.Vector3(state.x,state.y+1.2,state.z).add(dir.clone().multiplyScalar(2));
+ const end=start.clone().add(dir.clone().multiplyScalar(125));
+ const geo=new THREE.BufferGeometry().setFromPoints([start,end]);
+ const beam=new THREE.Line(geo,new THREE.LineBasicMaterial({color:0x69edff,transparent:true,opacity:.95}));
+ scene.add(beam);beams.push({mesh:beam,life:.11});
+ for(const e of enemies){if(!e.alive)continue;const to=e.mesh.position.clone().sub(start);const along=to.dot(dir);const near=start.clone().add(dir.clone().multiplyScalar(Math.max(0,along)));if(along>0&&along<130&&near.distanceTo(e.mesh.position)<11){e.hp-=1+(save.laser||0);if(e.hp<=0){e.alive=false;if(!e.paid){save.credits+=100;e.paid=true;persist();if(garage.style.display==='block')renderGarage()}scene.remove(e.mesh)}}}
+}
+function launchMissile(){
+ if(missileCooldown>0||state.energy<12)return;
+ missileCooldown=.85;state.energy-=12;
+ const target=enemies.filter(e=>e.alive).sort((a,b)=>a.mesh.position.distanceTo(hero.position)-b.mesh.position.distanceTo(hero.position))[0];
+ const mesh=new THREE.Mesh(new THREE.SphereGeometry(1.8,12,10),mat(0xff9c37,.35,.2,0xff5a12));
+ mesh.position.set(state.x,state.y+1,state.z).add(new THREE.Vector3(Math.sin(state.yaw),0,Math.cos(state.yaw)).multiplyScalar(4));scene.add(mesh);
+ projectiles.push({mesh,target,life:5});
+}
+document.querySelectorAll('[data-k]').forEach(b=>{let k=b.dataset.k;const on=e=>{e.preventDefault();keys[k]=true;b.classList.add('active')},off=e=>{e.preventDefault();keys[k]=false;b.classList.remove('active')};b.addEventListener('pointerdown',on);['pointerup','pointercancel','pointerleave'].forEach(v=>b.addEventListener(v,off))});
+document.getElementById('laser').addEventListener('pointerdown',e=>{e.preventDefault();shootLaser()});
+document.getElementById('missile').addEventListener('pointerdown',e=>{e.preventDefault();launchMissile()});
+addEventListener('keydown',e=>{if(e.key==='j')shootLaser();if(e.key==='k')launchMissile();const m={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',' ':'boost'};if(m[e.key])keys[m[e.key]]=true});
+addEventListener('keyup',e=>{const m={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',' ':'boost'};if(m[e.key])keys[m[e.key]]=false});
+
+// Thruster exhaust cones make the flight silhouette easier to read.
+const exhaustMat = new THREE.MeshBasicMaterial({color:0x65dfff, transparent:true, opacity:.42});
+const exhausts=[];
+for (const side of [-1,1]) {
+  const handJet=new THREE.Mesh(new THREE.ConeGeometry(.075,.52,10),exhaustMat);
+  handJet.rotation.x=Math.PI; handJet.position.set(side*.73,.13,.10); hero.add(handJet); exhausts.push(handJet);
+  const bootJet=new THREE.Mesh(new THREE.ConeGeometry(.10,.68,10),exhaustMat);
+  bootJet.position.set(side*.31,-.66,.10); hero.add(bootJet); exhausts.push(bootJet);
+}
+const clock=new THREE.Clock();
+function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.04);
+ state.yaw+=(keys.left?1:0)*dt*1.7-(keys.right?1:0)*dt*1.7;
+ const boost=keys.boost&&state.energy>0;const speed=(boost?100:48)*(1+(save.speed||0)*.12);
+ const forward=(keys.up?1:0)-(keys.down?1:0);
+ state.x+=Math.sin(state.yaw)*forward*speed*dt;state.z+=Math.cos(state.yaw)*forward*speed*dt;
+ if(keys.turn){state.x+=Math.cos(state.yaw)*speed*.45*dt;state.z-=Math.sin(state.yaw)*speed*.45*dt}
+ if(keys.up&&keys.boost)state.y=Math.min(210,state.y+65*dt);
+ if(keys.lower)state.y=Math.max(12,state.y-65*dt);
+ const maxEnergy=100+((save.capacity||0)*20);state.energy=Math.max(0,Math.min(maxEnergy,state.energy+(boost?-24:8)*dt));
+ hero.position.set(state.x,state.y,state.z);hero.rotation.y=state.yaw;
+ laserCooldown=Math.max(0,laserCooldown-dt);missileCooldown=Math.max(0,missileCooldown-dt);
+ // Enemies patrol around their spawn points; destroyed drones stay removed.
+ for(const e of enemies){if(!e.alive)continue;e.phase+=dt*.65;e.mesh.position.y+=Math.sin(e.phase)*dt*2.2;e.mesh.rotation.y+=dt*.45;}
+ // Homing missiles steer toward the nearest living drone.
+ for(let i=projectiles.length-1;i>=0;i--){
+  const p=projectiles[i];p.life-=dt;
+  if(p.target&&p.target.alive){
+   const aim=p.target.mesh.position.clone().sub(p.mesh.position).normalize();
+   p.mesh.position.add(aim.multiplyScalar(145*dt));
+   if(p.mesh.position.distanceTo(p.target.mesh.position)<9){p.target.hp-=3+(save.laser||0);if(p.target.hp<=0){p.target.alive=false;if(!p.target.paid){save.credits+=100;p.target.paid=true;persist();if(garage.style.display==='block')renderGarage()}scene.remove(p.target.mesh)}p.life=0}
+  }else{p.mesh.position.z+=120*dt}
+  if(p.life<=0){scene.remove(p.mesh);projectiles.splice(i,1)}
+ }
+ for(let i=beams.length-1;i>=0;i--){beams[i].life-=dt;if(beams[i].life<=0){scene.remove(beams[i].mesh);beams[i].mesh.geometry.dispose();beams[i].mesh.material.dispose();beams.splice(i,1)}}
+ const bob=Math.sin(performance.now()*.006)*.025;torso.position.y=bob;
+ flames.forEach((f,i)=>{f.scale.y=(boost?1.9:1)*(0.8+Math.random()*.25);f.material=boost?white:glow});
+ exhausts.forEach((jet,i)=>{jet.scale.y=boost?1.65:1;jet.material=exhaustMat;jet.visible=boost||state.y>18});
+ for(const r of rings){if(r.taken)continue;r.mesh.rotation.y+=dt*1.4;r.mesh.rotation.x+=dt*.4;if(r.mesh.position.distanceTo(hero.position)<10){r.taken=true;scene.remove(r.mesh);state.cells++;save.credits+=100;persist();if(garage.style.display==='block')renderGarage();state.energy=Math.min(100+((save.capacity||0)*20),state.energy+18)}}
+ const camOffset=new THREE.Vector3(0,8,-20).applyAxisAngle(new THREE.Vector3(0,1,0),state.yaw);
+ const target=new THREE.Vector3(state.x,state.y+2,state.z);camera.position.lerp(target.clone().add(camOffset),1-Math.pow(.001,dt));camera.lookAt(target);
+ document.getElementById('alt').textContent=Math.round(state.y);document.getElementById('energy').textContent=Math.round(state.energy);document.getElementById('cells').textContent=state.cells+' / 5';document.getElementById('wallet').textContent=save.credits;
+ renderer.render(scene,camera);
+}
+animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script></body></html>

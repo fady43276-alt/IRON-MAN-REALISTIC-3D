@@ -1,4 +1,4 @@
-Name: Build Iron Man Android APK
+name: Build Iron Man Android APK
 
 on:
   workflow_dispatch:
